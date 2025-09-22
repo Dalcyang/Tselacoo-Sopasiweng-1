@@ -1,0 +1,162 @@
+Perfect — let’s build a **Product Requirements Document (PRD)** for your MVP 🚀.
+This will be structured so you can give it directly to **Replit AI (or any dev team)** and they’ll know exactly what to build.
+
+---
+
+# 📄 Product Requirements Document (PRD)
+
+## Project: **Tselacoo (working name)**
+
+### Version: MVP (Phase 1)
+
+---
+
+## 1. Product Overview
+
+**Tselacoo** is a South African e-hailing multi-tenancy platform where:
+
+* **Passengers** can register, request rides, and pay digitally (via **Ozow Instant EFT**).
+* **Drivers** can sign up, upload required documents (ID, driver’s license, PDP permit, car papers), get verified, and accept ride requests.
+* **Operators (fleet owners)** can onboard multiple drivers under one account (multi-tenancy).
+* The system must ensure **safety, trust, and compliance** with South African regulations.
+
+---
+
+## 2. MVP Goals
+
+* ✅ Allow **users to sign up, log in, and request rides**.
+* ✅ Allow **drivers to sign up, upload docs, and accept rides**.
+* ✅ Provide **real-time ride matching** (nearest available driver).
+* ✅ Integrate **Ozow** for instant EFT ride payments & driver payouts.
+* ✅ Implement **in-app security features** (verification, SOS, ride validation).
+
+---
+
+## 3. User Roles
+
+### 3.1 Passengers
+
+* Register/login (email, phone, social login).
+* Set pickup and drop-off location.
+* See fare estimate.
+* Request ride → matched with nearest available driver.
+* Pay via Ozow Instant EFT.
+* Track driver in real-time.
+* End ride & rate driver.
+* Panic/SOS button during trip.
+* Verify ride → **Driver sends a unique OTP to passenger before ride starts** (both confirm to ensure correct driver).
+
+### 3.2 Drivers
+
+* Register/login.
+* Upload documents (ID, driver’s license, PDP, car papers).
+* Wait for admin verification (status: pending → approved).
+* Go online/offline.
+* Accept/decline ride requests.
+* Navigate to passenger (via Google Maps).
+* Collect OTP from passenger to start ride.
+* Earnings dashboard (see daily/weekly payouts).
+* Request payout → auto-trigger Ozow RTC.
+
+### 3.3 Admin (Operator / Fleet Owner)
+
+* Web portal (Supabase-powered).
+* Approve/reject driver docs.
+* Monitor rides & revenue.
+* Trigger payouts manually (if needed).
+
+---
+
+## 4. Features & Requirements
+
+### 4.1 Authentication
+
+* **Supabase Auth** (email/password, phone OTP, Google/Apple).
+* Role-based (Passenger, Driver, Admin).
+* Session persistence.
+
+### 4.2 Ride Flow
+
+1. Passenger requests ride (pickup/drop).
+2. System finds nearest available driver.
+3. Passenger sees driver details (name, car, reg plate).
+4. Driver sees passenger details.
+5. **Security step**:
+
+   * Driver app generates **OTP code**.
+   * Passenger must enter code to confirm before trip starts.
+6. Ride starts → live tracking.
+7. Ride ends → fare auto-calculated.
+8. Passenger pays via Ozow.
+9. Driver balance updated.
+
+### 4.3 Payments
+
+* **Ozow Integration**:
+
+  * Passenger → pay instantly via EFT.
+  * Driver → RTC payouts (instant/same-day).
+* Wallet system in app (Supabase table: balances).
+* Minimum payout threshold (e.g., R100).
+
+### 4.4 Safety Features
+
+* OTP verification before ride starts.
+* SOS/Panic button →
+
+  * Option 1: Call SAPS emergency number.
+  * Option 2: Send live GPS + ride info to pre-saved emergency contact.
+* Document verification (driver must be approved by admin before going online).
+* Ratings & reviews system.
+
+### 4.5 Notifications
+
+* Push notifications (ride request, ride accepted, ride started, ride ended).
+* SMS fallback (for critical alerts like SOS).
+
+---
+
+## 5. Tech Stack
+
+* **Frontend (Mobile Apps)**: React Native (Expo).
+* **Backend**: Supabase (Postgres DB, Edge Functions, Auth, Storage).
+* **Maps & Routing**: Mapbox or Google Maps API.
+* **Payments**: Ozow (Instant EFT + Payouts).
+* **Hosting**: Supabase cloud + optional Vercel (for web portal).
+
+---
+
+## 6. Database Schema (Simplified)
+
+* **Users** (id, role, name, phone, email, password, photo).
+* **Drivers** (user\_id, license\_no, vehicle\_details, documents, status).
+* **Rides** (id, passenger\_id, driver\_id, pickup, dropoff, fare, status).
+* **Payments** (id, ride\_id, amount, method, status).
+* **Payouts** (id, driver\_id, amount, status, timestamp).
+* **EmergencyContacts** (id, user\_id, phone).
+
+---
+
+## 7. MVP Success Criteria
+
+* Passenger can register → request a ride → complete ride → pay via Ozow.
+* Driver can register → upload docs → get approved → accept a ride → complete ride.
+* OTP verification before ride starts (security).
+* SOS button works.
+* Admin can verify drivers & monitor rides.
+
+---
+
+## 8. Phase 2 (Post-MVP Ideas)
+
+* Loyalty/reward system.
+* Multilingual support (Zulu, Xhosa, Afrikaans, English).
+* In-app chat between driver & passenger.
+* Corporate accounts.
+* Loadshedding-smart routing (avoid congested areas).
+
+---
+
+⚡ This PRD is **MVP-ready** — Replit AI or devs can build the first version with this.
+
+Do you want me to also **draft user flows / wireframe diagrams** (screens for Passenger, Driver, Admin) so the devs don’t have to guess how each screen looks?
