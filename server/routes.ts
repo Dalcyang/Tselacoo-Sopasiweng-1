@@ -1,12 +1,22 @@
-import type { Express } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
-import { insertUserSchema, insertDriverSchema, insertRideSchema, insertRatingSchema } from "@shared/schema";
+import { insertUserSchema, insertDriverSchema, insertRideSchema, insertRatingSchema, type User } from "@shared/schema";
 import { z } from "zod";
 import session from "express-session";
 import passport from "passport";
 import { Strategy as LocalStrategy } from "passport-local";
+
+// Extend Express Request to include authenticated user
+interface AuthenticatedRequest extends Request {
+  user: User;
+}
+
+// Type guard to check if request has authenticated user
+function isAuthenticated(req: Request): req is AuthenticatedRequest {
+  return req.isAuthenticated && req.isAuthenticated() && req.user !== undefined;
+}
 
 // WebSocket clients map
 const wsClients = new Map<string, WebSocket>();
@@ -50,15 +60,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Authentication middleware
-  const requireAuth = (req: any, res: any, next: any) => {
-    if (req.isAuthenticated()) {
+  const requireAuth = (req: Request, res: Response, next: NextFunction) => {
+    if (isAuthenticated(req)) {
       return next();
     }
     res.status(401).json({ message: 'Authentication required' });
   };
 
-  const requireRole = (roles: string[]) => (req: any, res: any, next: any) => {
-    if (!req.user || !roles.includes(req.user.role)) {
+  const requireRole = (roles: string[]) => (req: Request, res: Response, next: NextFunction) => {
+    if (!isAuthenticated(req) || !roles.includes(req.user.role)) {
       return res.status(403).json({ message: 'Insufficient permissions' });
     }
     next();
@@ -107,7 +117,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const driverData = insertDriverSchema.parse({
         ...req.body,
-        userId: (req as any).user.id
+        userId: req.user.id
       });
       const driver = await storage.createDriver(driverData);
       res.json(driver);
@@ -118,7 +128,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/drivers/profile', requireAuth, requireRole(['driver']), async (req, res) => {
     try {
-      const driver = await storage.getDriverByUserId((req as any).user.id);
+      const driver = await storage.getDriverByUserId(req.user.id);
       if (!driver) {
         return res.status(404).json({ message: 'Driver profile not found' });
       }
@@ -131,7 +141,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.patch('/api/drivers/status', requireAuth, requireRole(['driver']), async (req, res) => {
     try {
       const { isOnline } = req.body;
-      const driver = await storage.getDriverByUserId((req as any).user.id);
+      const driver = await storage.getDriverByUserId(req.user.id);
       if (!driver) {
         return res.status(404).json({ message: 'Driver not found' });
       }
@@ -145,7 +155,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.patch('/api/drivers/location', requireAuth, requireRole(['driver']), async (req, res) => {
     try {
       const { lat, lng } = req.body;
-      const driver = await storage.getDriverByUserId((req as any).user.id);
+      const driver = await storage.getDriverByUserId(req.user.id);
       if (!driver) {
         return res.status(404).json({ message: 'Driver not found' });
       }
@@ -158,7 +168,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/drivers/earnings', requireAuth, requireRole(['driver']), async (req, res) => {
     try {
-      const driver = await storage.getDriverByUserId((req as any).user.id);
+      const driver = await storage.getDriverByUserId(req.user.id);
       if (!driver) {
         return res.status(404).json({ message: 'Driver not found' });
       }
@@ -174,7 +184,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const rideData = insertRideSchema.parse({
         ...req.body,
-        passengerId: (req as any).user.id
+        passengerId: req.user.id
       });
       const ride = await storage.createRide(rideData);
       
@@ -197,7 +207,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.patch('/api/rides/:id/accept', requireAuth, requireRole(['driver']), async (req, res) => {
     try {
       const { id } = req.params;
-      const driver = await storage.getDriverByUserId((req as any).user.id);
+      const driver = await storage.getDriverByUserId(req.user.id);
       if (!driver) {
         return res.status(404).json({ message: 'Driver not found' });
       }
@@ -272,7 +282,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/rides/user', requireAuth, async (req, res) => {
     try {
-      const rides = await storage.getUserRides((req as any).user.id);
+      const rides = await storage.getUserRides(req.user.id);
       res.json(rides);
     } catch (error: any) {
       res.status(400).json({ message: error.message });
@@ -281,7 +291,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get('/api/rides/driver', requireAuth, requireRole(['driver']), async (req, res) => {
     try {
-      const driver = await storage.getDriverByUserId((req as any).user.id);
+      const driver = await storage.getDriverByUserId(req.user.id);
       if (!driver) {
         return res.status(404).json({ message: 'Driver not found' });
       }
@@ -297,18 +307,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { amount, rideId } = req.body;
       
-      await storage.createPayment({
+      const payment = await storage.createPayment({
         rideId,
         amount: amount.toString(),
         stripePaymentIntentId: null // No Stripe for cash payments
       });
 
       // Update payment status to completed for cash payments
-      const payments = Array.from(storage.paymentMap.values());
-      const payment = payments.find(p => p.rideId === rideId);
-      if (payment) {
-        await storage.updatePayment(payment.id, { status: 'completed' });
-      }
+      await storage.updatePayment(payment.id, { status: 'completed' });
 
       res.json({ status: 'completed', paymentMethod: 'cash' });
     } catch (error: any) {
@@ -319,7 +325,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/payouts/request', requireAuth, requireRole(['driver']), async (req, res) => {
     try {
       const { amount } = req.body;
-      const driver = await storage.getDriverByUserId((req as any).user.id);
+      const driver = await storage.getDriverByUserId(req.user.id);
       if (!driver) {
         return res.status(404).json({ message: 'Driver not found' });
       }
@@ -347,7 +353,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const ratingData = insertRatingSchema.parse({
         ...req.body,
-        passengerId: (req as any).user.id
+        passengerId: req.user.id
       });
       const rating = await storage.createRating(ratingData);
       res.json(rating);

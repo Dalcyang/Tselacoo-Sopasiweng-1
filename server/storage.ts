@@ -1,6 +1,4 @@
-import { eq, and, desc, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/neon-http";
-import { neon } from "@neondatabase/serverless";
+// Database imports - reserved for future database implementation
 import { 
   users, drivers, rides, payments, payouts, emergencyContacts, ratings,
   type User, type InsertUser, type Driver, type InsertDriver, 
