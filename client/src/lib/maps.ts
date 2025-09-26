@@ -1,3 +1,5 @@
+import type mapboxgl from 'mapbox-gl';
+
 interface LatLng {
   lat: number;
   lng: number;
@@ -6,20 +8,19 @@ interface LatLng {
 interface MapOptions {
   center: LatLng;
   zoom: number;
-  mapTypeId?: string;
 }
 
 interface MarkerOptions {
   position: LatLng;
-  title?: string;
-  icon?: any;
+  color?: string;
   draggable?: boolean;
 }
 
 export class MapsManager {
   private static instance: MapsManager;
   private isLoaded = false;
-  private loadPromise: Promise<void> | null = null;
+  private loadPromise: Promise<typeof import('mapbox-gl')> | null = null;
+  private mapbox: typeof import('mapbox-gl') | null = null;
 
   static getInstance(): MapsManager {
     if (!MapsManager.instance) {
@@ -28,151 +29,51 @@ export class MapsManager {
     return MapsManager.instance;
   }
 
-  async loadGoogleMaps(): Promise<void> {
-    if (this.isLoaded) {
-      return Promise.resolve();
-    }
+  async loadMapbox(): Promise<typeof import('mapbox-gl')> {
+    if (this.isLoaded && this.mapbox) return this.mapbox;
+    if (this.loadPromise) return this.loadPromise;
 
-    if (this.loadPromise) {
-      return this.loadPromise;
-    }
-
-    this.loadPromise = new Promise((resolve, reject) => {
-      if (window.google && window.google.maps) {
-        this.isLoaded = true;
-        resolve();
-        return;
-      }
-
-      const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
-      if (!apiKey) {
-        reject(new Error('Google Maps API key not found'));
-        return;
-      }
-
-      const script = document.createElement('script');
-      script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&libraries=places,geometry`;
-      script.async = true;
-      script.defer = true;
-
-      script.onload = () => {
-        this.isLoaded = true;
-        resolve();
-      };
-
-      script.onerror = () => {
-        reject(new Error('Failed to load Google Maps API'));
-      };
-
-      document.head.appendChild(script);
+    this.loadPromise = import('mapbox-gl').then((mb) => {
+      const token = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN as string | undefined;
+      mb.default.accessToken = token || '';
+      this.isLoaded = !!token;
+      this.mapbox = mb;
+      return mb;
     });
 
     return this.loadPromise;
   }
 
-  createMap(element: HTMLElement, options: MapOptions): google.maps.Map {
-    if (!this.isLoaded) {
-      throw new Error('Google Maps API not loaded');
-    }
-
-    return new google.maps.Map(element, {
-      center: options.center,
+  createMap(element: HTMLElement, options: MapOptions): mapboxgl.Map {
+    if (!this.mapbox) throw new Error('Mapbox not loaded');
+    const map = new this.mapbox.default.Map({
+      container: element,
+      style: 'mapbox://styles/mapbox/streets-v12',
+      center: [options.center.lng, options.center.lat],
       zoom: options.zoom,
-      mapTypeId: options.mapTypeId || google.maps.MapTypeId.ROADMAP,
-      styles: [
-        {
-          featureType: "poi",
-          elementType: "labels",
-          stylers: [{ visibility: "off" }],
-        },
-        {
-          featureType: "transit",
-          elementType: "labels",
-          stylers: [{ visibility: "off" }],
-        },
-      ],
-      disableDefaultUI: false,
-      zoomControl: true,
-      mapTypeControl: false,
-      scaleControl: true,
-      streetViewControl: false,
-      rotateControl: false,
-      fullscreenControl: true,
     });
+    map.addControl(new this.mapbox.default.NavigationControl({ visualizePitch: true }));
+    return map as unknown as mapboxgl.Map;
   }
 
-  createMarker(options: MarkerOptions): google.maps.Marker {
-    if (!this.isLoaded) {
-      throw new Error('Google Maps API not loaded');
-    }
-
-    return new google.maps.Marker({
-      position: options.position,
-      title: options.title,
-      icon: options.icon,
-      draggable: options.draggable || false,
-    });
+  createMarker(options: MarkerOptions): mapboxgl.Marker {
+    if (!this.mapbox) throw new Error('Mapbox not loaded');
+    const marker = new this.mapbox.default.Marker({ color: options.color || '#111827' })
+      .setLngLat([options.position.lng, options.position.lat]);
+    return marker as unknown as mapboxgl.Marker;
   }
 
+  // Haversine distance (meters)
   calculateDistance(origin: LatLng, destination: LatLng): number {
-    if (!this.isLoaded) {
-      throw new Error('Google Maps API not loaded');
-    }
-
-    const originLatLng = new google.maps.LatLng(origin.lat, origin.lng);
-    const destLatLng = new google.maps.LatLng(destination.lat, destination.lng);
-    
-    return google.maps.geometry.spherical.computeDistanceBetween(originLatLng, destLatLng);
-  }
-
-  calculateRoute(
-    origin: LatLng,
-    destination: LatLng,
-    waypoints?: LatLng[]
-  ): Promise<google.maps.DirectionsResult> {
-    if (!this.isLoaded) {
-      throw new Error('Google Maps API not loaded');
-    }
-
-    const directionsService = new google.maps.DirectionsService();
-
-    return new Promise((resolve, reject) => {
-      const request: google.maps.DirectionsRequest = {
-        origin,
-        destination,
-        travelMode: google.maps.TravelMode.DRIVING,
-        unitSystem: google.maps.UnitSystem.METRIC,
-        avoidHighways: false,
-        avoidTolls: false,
-      };
-
-      if (waypoints && waypoints.length > 0) {
-        request.waypoints = waypoints.map(point => ({
-          location: point,
-          stopover: true,
-        }));
-      }
-
-      directionsService.route(request, (result, status) => {
-        if (status === google.maps.DirectionsStatus.OK && result) {
-          resolve(result);
-        } else {
-          reject(new Error(`Directions request failed: ${status}`));
-        }
-      });
-    });
-  }
-
-  createDirectionsRenderer(options?: google.maps.DirectionsRendererOptions): google.maps.DirectionsRenderer {
-    if (!this.isLoaded) {
-      throw new Error('Google Maps API not loaded');
-    }
-
-    return new google.maps.DirectionsRenderer({
-      suppressMarkers: false,
-      draggable: false,
-      ...options,
-    });
+    const R = 6371000; // meters
+    const toRad = (d: number) => (d * Math.PI) / 180;
+    const dLat = toRad(destination.lat - origin.lat);
+    const dLng = toRad(destination.lng - origin.lng);
+    const lat1 = toRad(origin.lat);
+    const lat2 = toRad(destination.lat);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
   }
 
   getCurrentLocation(): Promise<LatLng> {
@@ -189,14 +90,8 @@ export class MapsManager {
             lng: position.coords.longitude,
           });
         },
-        (error) => {
-          reject(error);
-        },
-        {
-          enableHighAccuracy: true,
-          timeout: 10000,
-          maximumAge: 300000, // 5 minutes
-        }
+        (error) => reject(error),
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 300000 }
       );
     });
   }
@@ -208,81 +103,17 @@ export class MapsManager {
     if (!navigator.geolocation) {
       throw new Error('Geolocation is not supported');
     }
-
     return navigator.geolocation.watchPosition(
       (position) => {
-        callback({
-          lat: position.coords.latitude,
-          lng: position.coords.longitude,
-        });
+        callback({ lat: position.coords.latitude, lng: position.coords.longitude });
       },
       errorCallback,
-      {
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 30000, // 30 seconds
-      }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
     );
   }
 
   clearWatch(watchId: number): void {
     navigator.geolocation.clearWatch(watchId);
-  }
-
-  createAutocomplete(
-    input: HTMLInputElement,
-    options?: google.maps.places.AutocompleteOptions
-  ): google.maps.places.Autocomplete {
-    if (!this.isLoaded) {
-      throw new Error('Google Maps API not loaded');
-    }
-
-    return new google.maps.places.Autocomplete(input, {
-      types: ['geocode'],
-      componentRestrictions: { country: 'za' }, // Restrict to South Africa
-      ...options,
-    });
-  }
-
-  geocodeAddress(address: string): Promise<LatLng[]> {
-    if (!this.isLoaded) {
-      throw new Error('Google Maps API not loaded');
-    }
-
-    const geocoder = new google.maps.Geocoder();
-
-    return new Promise((resolve, reject) => {
-      geocoder.geocode({ address }, (results, status) => {
-        if (status === google.maps.GeocoderStatus.OK && results) {
-          const locations = results.map(result => ({
-            lat: result.geometry.location.lat(),
-            lng: result.geometry.location.lng(),
-          }));
-          resolve(locations);
-        } else {
-          reject(new Error(`Geocoding failed: ${status}`));
-        }
-      });
-    });
-  }
-
-  reverseGeocode(location: LatLng): Promise<string[]> {
-    if (!this.isLoaded) {
-      throw new Error('Google Maps API not loaded');
-    }
-
-    const geocoder = new google.maps.Geocoder();
-
-    return new Promise((resolve, reject) => {
-      geocoder.geocode({ location }, (results, status) => {
-        if (status === google.maps.GeocoderStatus.OK && results) {
-          const addresses = results.map(result => result.formatted_address);
-          resolve(addresses);
-        } else {
-          reject(new Error(`Reverse geocoding failed: ${status}`));
-        }
-      });
-    });
   }
 }
 
@@ -318,25 +149,24 @@ export const formatDuration = (seconds: number): string => {
 };
 
 // React hook for easier maps integration
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
-export function useGoogleMaps() {
+export function useMapbox() {
   const [isLoaded, setIsLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     mapsManager
-      .loadGoogleMaps()
-      .then(() => {
-        setIsLoaded(true);
-      })
-      .catch((err) => {
-        setError(err.message);
-      });
+      .loadMapbox()
+      .then(() => setIsLoaded(true))
+      .catch((err) => setError(err.message));
   }, []);
 
   return { isLoaded, error, mapsManager };
 }
+
+// Backwards-compatible export name to avoid breaking imports if any existed
+export const useGoogleMaps = useMapbox;
 
 export function useCurrentLocation() {
   const [location, setLocation] = useState<LatLng | null>(null);

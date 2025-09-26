@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/use-auth";
 import Login from "@/pages/auth/login";
 import Register from "@/pages/auth/register";
+import Landing from "@/pages/landing";
 import PassengerDashboard from "@/pages/passenger/dashboard";
 import DriverDashboard from "@/pages/driver/dashboard";
 import AdminDashboard from "@/pages/admin/dashboard";
@@ -26,9 +27,10 @@ function Router() {
   if (!user) {
     return (
       <Switch>
+        <Route path="/" component={Landing} />
+        <Route path="/login" component={Login} />
         <Route path="/register" component={Register} />
-        <Route path="/" component={Login} />
-        <Route component={Login} />
+        <Route component={Landing} />
       </Switch>
     );
   }
